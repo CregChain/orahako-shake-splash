@@ -6,7 +6,7 @@
   "kind": "feature",
   "entry": "dist/index.js",
   "styles": ["dist/index.css"],
-  "minAppVersion": "0.15.0",
+  "minAppVersion": "0.15.0-canary.23",
   "author": "CregChain",
   "homepage": "https://github.com/CregChain/orahako-shake-splash",
   "categories": ["redshitone"],

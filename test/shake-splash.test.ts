@@ -8,7 +8,6 @@ import {
   startShakeDetection,
 } from "../src/shake-detector.ts"
 import { openExternalUrl, pickRandomTargetUrl, TARGET_URLS } from "../src/targets.ts"
-import { createVideoAssetController } from "../src/video-asset.ts"
 
 test("TARGET_URLS contains the exact four required destinations", () => {
   assert.deepEqual(TARGET_URLS, [
@@ -204,48 +203,4 @@ test("startShakeDetection fires once and cleans up native subscription", () => {
   assert.equal(firedCount, 1)
   assert.equal(stopped, true)
   stop()
-})
-
-test("createVideoAssetController re-wraps MP4 blob with video/mp4 MIME type and revokes on dispose", async () => {
-  const createdBlobs: Blob[] = []
-  const revokedUrls: string[] = []
-
-  const controller = createVideoAssetController("blob:raw-octet-stream", {
-    async fetchFn() {
-      return {
-        ok: true,
-        async arrayBuffer() {
-          return new Uint8Array([0, 0, 0, 24]).buffer
-        },
-      }
-    },
-    createObjectURL(blob) {
-      createdBlobs.push(blob)
-      return "blob:typed-mp4"
-    },
-    revokeObjectURL(url) {
-      revokedUrls.push(url)
-    },
-  })
-
-  await new Promise((resolve) => setTimeout(resolve, 10))
-  assert.equal(createdBlobs.length, 1)
-  assert.equal(createdBlobs[0]?.type, "video/mp4")
-  assert.equal(controller.url.getSnapshot(), "blob:typed-mp4")
-
-  controller.dispose()
-  assert.deepEqual(revokedUrls, ["blob:typed-mp4"])
-  assert.equal(controller.url.getSnapshot(), null)
-})
-
-test("createVideoAssetController falls back to raw URL if fetch fails", async () => {
-  const controller = createVideoAssetController("blob:raw-fallback", {
-    async fetchFn() {
-      throw new Error("network unavailable")
-    },
-  })
-
-  await new Promise((resolve) => setTimeout(resolve, 10))
-  assert.equal(controller.url.getSnapshot(), "blob:raw-fallback")
-  controller.dispose()
 })

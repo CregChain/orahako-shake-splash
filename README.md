@@ -4,7 +4,7 @@ Orahako (酸橙盒) API v1 插件：启动时播放内置的 **5 秒开屏视频
 
 ## 功能行为
 
-- **5 秒开屏视频背景动画**：内置 H.264 静音 MP4 资源（`assets/splash-bg.mp4`），通过 `ctx.assets` 加载并以显式 `video/mp4` MIME Blob URL 自动静音内联播放，移动端全屏铺满、宽屏居中完整展示，右上角显示 5 秒环形倒计时。
+- **5 秒开屏视频背景动画**：内置 H.264 静音 MP4 资源（`assets/splash-bg.mp4`），直接将 `ctx.assets.url("assets/splash-bg.mp4")` 传给 `<video>` 静音内联自动播放（要求 Orahako `>= 0.15.0-canary.23` 以使用宿主内置 `.mp4` MIME 映射），移动端全屏铺满、宽屏居中完整展示，右上角显示 5 秒环形倒计时。
 - **3° 灵敏度摇一摇检测**：
   - Android 端优先通过 Orahako 内置 `ctx.motion`（`native.motion@1`，免权限）订阅 `gameRotationVector`（四元数 3D 夹角计算）与 `gyroscope`（带静置零漂死区），相对初始姿态偏移达到 **3°** 立即触发。
   - Web 端或无原生传感器环境自动回退到 `DeviceOrientationEvent`（欧拉角转四元数避免 0°/360° 跳变）与 `DeviceMotionEvent`。

@@ -19,7 +19,6 @@ import {
 } from "./boot-silhouettes"
 import { SHAKE_THRESHOLD_DEGREES, startShakeDetection } from "./shake-detector"
 import { openExternalUrl, pickRandomTargetUrl } from "./targets"
-import { createVideoAssetController } from "./video-asset"
 import "./splash.css"
 
 declare module "@orahako/sdk" {
@@ -268,7 +267,7 @@ function ShakeSplashView({
         </div>
       </div>
 
-      {/* Bundled 5-second background animation video */}
+      {/* Bundled 5-second background animation video served directly by host assets */}
       {showVideo && videoUrl ? (
         <div
           className={videoReady ? "ss-video-layer ss-video-layer-ready" : "ss-video-layer"}
@@ -398,14 +397,13 @@ export function registerShakeSplash(ctx: RegisterShakeSplashContext): () => void
   // Plugin-activation scoped flag: plays once on startup (or when freshly
   // enabled), never re-triggers on route navigation or shell re-renders.
   let consumed = false
-
-  const videoAsset = createVideoAssetController(ctx.assets.url(SPLASH_VIDEO_ASSET_PATH))
+  const videoUrl = ctx.assets.url(SPLASH_VIDEO_ASSET_PATH) ?? null
 
   const performHaptic = (effect: HapticEffect) => {
     ctx.haptics?.perform(effect)
   }
 
-  const disposeSlot = ctx.slots.inject("shell.gate", () =>
+  return ctx.slots.inject("shell.gate", () =>
     ctx.slots.register(
       {
         id: "shake-splash-gate",
@@ -413,14 +411,10 @@ export function registerShakeSplash(ctx: RegisterShakeSplashContext): () => void
         order: -100,
         dictionary: splashDictionary,
         inject: () => ({
-          hooks: {
-            videoUrl: videoAsset.url,
-          },
           getAppearance: () => ctx.appearance?.state.getSnapshot(),
         }),
       },
       function ShakeSplashGate(props): ReactNode {
-        const videoUrl = props.useVideoUrl()
         const [active, setActive] = useState(() => !consumed)
         const handleDone = useCallback(() => {
           consumed = true
@@ -451,9 +445,4 @@ export function registerShakeSplash(ctx: RegisterShakeSplashContext): () => void
       }
     )
   )
-
-  return () => {
-    disposeSlot()
-    videoAsset.dispose()
-  }
 }
