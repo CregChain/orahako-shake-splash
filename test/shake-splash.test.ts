@@ -8,6 +8,7 @@ import {
   startShakeDetection,
 } from "../src/shake-detector.ts"
 import { openExternalUrl, pickRandomTargetUrl, TARGET_URLS } from "../src/targets.ts"
+import { createVideoAssetController } from "../src/video-asset.ts"
 
 test("TARGET_URLS contains the exact four required destinations", () => {
   assert.deepEqual(TARGET_URLS, [
@@ -119,13 +120,11 @@ test("createShakeEvaluator triggers at 3° on gameRotationVector", () => {
 test("createShakeEvaluator triggers at 3° on gyroscope and ignores stationary drift", () => {
   const evaluator = createShakeEvaluator(3)
 
-  // Baseline timestamp
   assert.equal(
     evaluator.pushGyroscope({ sensor: "gyroscope", x: 0.01, y: 0.01, z: 0, timestamp: 1000 }),
     false
   )
 
-  // Tiny stationary drift below deadzone should never accumulate
   for (let i = 1; i <= 40; i++) {
     assert.equal(
       evaluator.pushGyroscope({
@@ -139,7 +138,6 @@ test("createShakeEvaluator triggers at 3° on gyroscope and ignores stationary d
     )
   }
 
-  // Sharp rotation (~1.5 rad/s ≈ 86°/s): 20ms => ~1.72°, 40ms => ~3.37° -> triggers!
   assert.equal(
     evaluator.pushGyroscope({ sensor: "gyroscope", x: 1.5, y: 0, z: 0, timestamp: 1820 }),
     false
@@ -153,13 +151,13 @@ test("createShakeEvaluator triggers at 3° on gyroscope and ignores stationary d
 test("createShakeEvaluator handles Web deviceorientation with and without alpha", () => {
   const eval3Axis = createShakeEvaluator(3)
   assert.equal(eval3Axis.pushDeviceOrientation(359, 20, 0), false)
-  assert.equal(eval3Axis.pushDeviceOrientation(1, 20, 0), false) // ~2° across 360° boundary
-  assert.equal(eval3Axis.pushDeviceOrientation(2.5, 20, 0), true) // ~3.5°
+  assert.equal(eval3Axis.pushDeviceOrientation(1, 20, 0), false)
+  assert.equal(eval3Axis.pushDeviceOrientation(2.5, 20, 0), true)
 
   const eval2Axis = createShakeEvaluator(3)
   assert.equal(eval2Axis.pushDeviceOrientation(null, 30, 5), false)
-  assert.equal(eval2Axis.pushDeviceOrientation(null, 32, 6), false) // sqrt(4+1) ≈ 2.24°
-  assert.equal(eval2Axis.pushDeviceOrientation(null, 32.5, 7.5), true) // sqrt(6.25+6.25) ≈ 3.54°
+  assert.equal(eval2Axis.pushDeviceOrientation(null, 32, 6), false)
+  assert.equal(eval2Axis.pushDeviceOrientation(null, 32.5, 7.5), true)
 })
 
 test("startShakeDetection fires once and cleans up native subscription", () => {
@@ -206,4 +204,48 @@ test("startShakeDetection fires once and cleans up native subscription", () => {
   assert.equal(firedCount, 1)
   assert.equal(stopped, true)
   stop()
+})
+
+test("createVideoAssetController re-wraps MP4 blob with video/mp4 MIME type and revokes on dispose", async () => {
+  const createdBlobs: Blob[] = []
+  const revokedUrls: string[] = []
+
+  const controller = createVideoAssetController("blob:raw-octet-stream", {
+    async fetchFn() {
+      return {
+        ok: true,
+        async arrayBuffer() {
+          return new Uint8Array([0, 0, 0, 24]).buffer
+        },
+      }
+    },
+    createObjectURL(blob) {
+      createdBlobs.push(blob)
+      return "blob:typed-mp4"
+    },
+    revokeObjectURL(url) {
+      revokedUrls.push(url)
+    },
+  })
+
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  assert.equal(createdBlobs.length, 1)
+  assert.equal(createdBlobs[0]?.type, "video/mp4")
+  assert.equal(controller.url.getSnapshot(), "blob:typed-mp4")
+
+  controller.dispose()
+  assert.deepEqual(revokedUrls, ["blob:typed-mp4"])
+  assert.equal(controller.url.getSnapshot(), null)
+})
+
+test("createVideoAssetController falls back to raw URL if fetch fails", async () => {
+  const controller = createVideoAssetController("blob:raw-fallback", {
+    async fetchFn() {
+      throw new Error("network unavailable")
+    },
+  })
+
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  assert.equal(controller.url.getSnapshot(), "blob:raw-fallback")
+  controller.dispose()
 })

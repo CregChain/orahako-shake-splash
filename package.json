@@ -1,13 +1,13 @@
 {
   "name": "orahako-plugin-shake-splash",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
-    "pack": "orahako pack . community.shake-splash-1.0.0.zip --strict",
-    "inspect": "orahako inspect community.shake-splash-1.0.0.zip"
+    "pack": "orahako pack . community.shake-splash-1.1.0.zip --strict",
+    "inspect": "orahako inspect community.shake-splash-1.1.0.zip"
   },
   "dependencies": {
     "react": "^19.0.0"

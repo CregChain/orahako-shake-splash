@@ -4,7 +4,7 @@ import { registerShakeSplash } from "./splash-overlay"
 
 export default definePlugin({
   manifest: validatePluginManifest(manifest),
-  inject: ["slots", "router"] as const,
+  inject: ["slots", "router", "assets"] as const,
   optionalInject: ["motion", "haptics", "appearance"] as const,
   apply(ctx) {
     const dispose = registerShakeSplash(ctx)

@@ -1,21 +1,23 @@
 /* ==========================================================================
- * Orahako Shake Splash Plugin
- * Keeps Orahako's original Bad Apple BootSplash intact while overlaying
- * a pure CSS/SVG shake-to-jump splash prompt (no external/ad images).
+ * Orahako Shake Splash Plugin (v1.1.0)
+ * Plays the bundled 5-second background animation video over the startup
+ * splash (with Orahako's original Bad Apple BootSplash as seamless fallback),
+ * overlaid with a pure CSS/SVG shake-to-jump prompt.
  * ========================================================================== */
 
 .ss-splash {
   --ss-paper: #ffffff;
   --ss-ink: #0a0a0a;
   --ss-pill-bg: rgba(18, 18, 22, 0.84);
-  --ss-pill-border: rgba(255, 255, 255, 0.14);
+  --ss-pill-border: rgba(255, 255, 255, 0.16);
   --ss-pill-text: #ffffff;
-  --ss-pill-sub: rgba(255, 255, 255, 0.72);
-  --ss-pill-shadow: 0 12px 32px -6px rgba(0, 0, 0, 0.28), 0 4px 12px -2px rgba(0, 0, 0, 0.14);
+  --ss-pill-sub: rgba(255, 255, 255, 0.76);
+  --ss-pill-shadow: 0 12px 32px -6px rgba(0, 0, 0, 0.34), 0 4px 12px -2px rgba(0, 0, 0, 0.18);
   --ss-badge-bg: rgba(18, 18, 22, 0.72);
-  --ss-badge-border: rgba(255, 255, 255, 0.16);
+  --ss-badge-border: rgba(255, 255, 255, 0.18);
   --ss-badge-text: #ffffff;
-  --ss-accent: rgba(255, 255, 255, 0.94);
+  --ss-accent: rgba(255, 255, 255, 0.96);
+  --ss-ripple-color: var(--ss-ink);
 
   position: fixed;
   inset: 0;
@@ -41,10 +43,10 @@
 .ss-splash[data-theme="dark"] {
   --ss-paper: #0a0a0a;
   --ss-ink: #ffffff;
-  --ss-pill-bg: rgba(34, 34, 40, 0.86);
+  --ss-pill-bg: rgba(24, 24, 30, 0.86);
   --ss-pill-border: rgba(255, 255, 255, 0.18);
   --ss-pill-shadow: 0 14px 36px -6px rgba(0, 0, 0, 0.65), 0 4px 14px -2px rgba(0, 0, 0, 0.45);
-  --ss-badge-bg: rgba(38, 38, 44, 0.82);
+  --ss-badge-bg: rgba(28, 28, 34, 0.82);
   --ss-badge-border: rgba(255, 255, 255, 0.18);
 }
 
@@ -52,12 +54,16 @@
   .ss-splash:not([data-theme="light"]) {
     --ss-paper: #0a0a0a;
     --ss-ink: #ffffff;
-    --ss-pill-bg: rgba(34, 34, 40, 0.86);
+    --ss-pill-bg: rgba(24, 24, 30, 0.86);
     --ss-pill-border: rgba(255, 255, 255, 0.18);
     --ss-pill-shadow: 0 14px 36px -6px rgba(0, 0, 0, 0.65), 0 4px 14px -2px rgba(0, 0, 0, 0.45);
-    --ss-badge-bg: rgba(38, 38, 44, 0.82);
+    --ss-badge-bg: rgba(28, 28, 34, 0.82);
     --ss-badge-border: rgba(255, 255, 255, 0.18);
   }
+}
+
+.ss-splash-video-active {
+  --ss-ripple-color: rgba(255, 255, 255, 0.78);
 }
 
 .ss-splash-exiting {
@@ -65,7 +71,58 @@
   pointer-events: none;
 }
 
-/* ---------- Original Orahako BootSplash artwork ---------- */
+/* ---------- Full-screen background video layer ---------- */
+
+.ss-video-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--ss-paper);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 160ms ease-out;
+  will-change: opacity;
+}
+
+.ss-video-layer-ready {
+  opacity: 1;
+}
+
+.ss-bg-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  pointer-events: none;
+}
+
+@media (min-aspect-ratio: 1 / 1) and (min-width: 768px) {
+  .ss-bg-video {
+    object-fit: contain;
+  }
+}
+
+.ss-video-scrim {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: min(38vh, 240px);
+  z-index: 1;
+  background: linear-gradient(
+    to top,
+    rgba(0, 0, 0, 0.36) 0%,
+    rgba(0, 0, 0, 0.12) 55%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
+/* ---------- Original Orahako BootSplash fallback artwork ---------- */
 
 .ss-content {
   width: min(70vw, 240px);
@@ -251,7 +308,7 @@
   line-height: 1;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  box-shadow: 0 4px 14px -4px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 4px 14px -4px rgba(0, 0, 0, 0.28);
   pointer-events: none;
 }
 
@@ -264,7 +321,7 @@
 
 .ss-countdown-track {
   fill: none;
-  stroke: rgba(255, 255, 255, 0.22);
+  stroke: rgba(255, 255, 255, 0.24);
   stroke-width: 2;
 }
 
@@ -341,7 +398,7 @@
   position: absolute;
   inset: -1px;
   border-radius: 999px;
-  border: 1.5px solid var(--ss-ink);
+  border: 1.5px solid var(--ss-ripple-color);
   opacity: 0;
   pointer-events: none;
   animation: ss-ripple-out 1.8s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
@@ -353,7 +410,7 @@
 
 @keyframes ss-ripple-out {
   0% {
-    opacity: 0.34;
+    opacity: 0.45;
     transform: scale(1);
   }
   100% {
@@ -543,6 +600,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ss-splash,
+  .ss-video-layer,
   .ss-prompt-dock {
     transition: none;
     animation: none;

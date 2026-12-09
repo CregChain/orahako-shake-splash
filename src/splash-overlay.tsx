@@ -3,6 +3,7 @@ import {
   type AppearanceSnapshot,
   type HapticEffect,
   type PluginAppearanceService,
+  type PluginAssetService,
   type PluginHapticsService,
   type PluginMotionService,
   type PluginRouterService,
@@ -18,6 +19,7 @@ import {
 } from "./boot-silhouettes"
 import { SHAKE_THRESHOLD_DEGREES, startShakeDetection } from "./shake-detector"
 import { openExternalUrl, pickRandomTargetUrl } from "./targets"
+import { createVideoAssetController } from "./video-asset"
 import "./splash.css"
 
 declare module "@orahako/sdk" {
@@ -26,12 +28,13 @@ declare module "@orahako/sdk" {
   }
 }
 
-/** Total startup splash duration in milliseconds. */
+/** Package-relative path of the bundled 5-second background animation video. */
+export const SPLASH_VIDEO_ASSET_PATH = "assets/splash-bg.mp4"
+
+/** Full 5-second splash duration matching the bundled background video. */
 export const SPLASH_DURATION_MS = 5000
 
 const EXIT_TRANSITION_MS = 180
-const COLD_BOOT_ALIGNMENT_WINDOW_MS = 1500
-const MIN_ALIGNED_DURATION_MS = 3500
 const BACK_GUARD_PRIORITY = 1000
 
 const SPEED_LINES = [
@@ -65,28 +68,6 @@ const splashDictionary = defineDictionary({
   },
 })
 
-/**
- * Computes how long the plugin splash should stay on screen.
- * On cold start (right after the host BootSplash finishes booting), aligns the
- * total visible splash time to ~5 seconds so the loading screen smoothly extends
- * to 5s. When sideloaded/enabled mid-session, shows the full 5 seconds.
- */
-export function computeSplashDurationMs(
-  elapsedSincePageOriginMs: number | undefined = typeof performance !== "undefined"
-    ? performance.now()
-    : undefined
-): number {
-  if (
-    typeof elapsedSincePageOriginMs === "number" &&
-    Number.isFinite(elapsedSincePageOriginMs) &&
-    elapsedSincePageOriginMs >= 0 &&
-    elapsedSincePageOriginMs < COLD_BOOT_ALIGNMENT_WINDOW_MS
-  ) {
-    return Math.max(MIN_ALIGNED_DURATION_MS, Math.round(SPLASH_DURATION_MS - elapsedSincePageOriginMs))
-  }
-  return SPLASH_DURATION_MS
-}
-
 function resolveColorMode(appearance?: AppearanceSnapshot): "light" | "dark" | undefined {
   if (appearance?.resolvedColorMode === "dark" || appearance?.resolvedColorMode === "light") {
     return appearance.resolvedColorMode
@@ -99,6 +80,7 @@ function resolveColorMode(appearance?: AppearanceSnapshot): "light" | "dark" | u
 
 interface SplashViewProps {
   readonly durationMs: number
+  readonly videoUrl: string | null
   readonly colorMode?: "light" | "dark"
   readonly motion?: PluginMotionService
   readonly router: PluginRouterService
@@ -113,6 +95,7 @@ interface SplashViewProps {
 
 function ShakeSplashView({
   durationMs,
+  videoUrl,
   colorMode,
   motion,
   router,
@@ -129,7 +112,10 @@ function ShakeSplashView({
   )
   const [triggered, setTriggered] = useState(false)
   const [exiting, setExiting] = useState(false)
+  const [videoReady, setVideoReady] = useState(false)
+  const [videoFailed, setVideoFailed] = useState(false)
 
+  const videoRef = useRef<HTMLVideoElement | null>(null)
   const settledRef = useRef(false)
   const exitTimerRef = useRef<number | null>(null)
   const onDoneRef = useRef(onDone)
@@ -153,6 +139,20 @@ function ShakeSplashView({
     openExternalUrl(url)
     beginExit()
   }, [beginExit, performHaptic])
+
+  useEffect(() => {
+    if (!videoUrl || videoFailed) return
+    const video = videoRef.current
+    if (!video) return
+    video.muted = true
+    video.playsInline = true
+    const playPromise = video.play()
+    if (playPromise && typeof playPromise.catch === "function") {
+      playPromise.catch(() => {
+        // Ignore autoplay rejection; fallback BootSplash remains visible underneath.
+      })
+    }
+  }, [videoFailed, videoUrl])
 
   useEffect(() => {
     const startTime = Date.now()
@@ -191,8 +191,10 @@ function ShakeSplashView({
     }
   }, [beginExit, durationMs, motion, router, triggerRedirect])
 
+  const showVideo = Boolean(videoUrl) && !videoFailed
   const rootClassName = [
     "ss-splash",
+    showVideo && videoReady ? "ss-splash-video-active" : "",
     triggered ? "ss-splash-triggered" : "",
     exiting ? "ss-splash-exiting" : "",
   ]
@@ -217,16 +219,7 @@ function ShakeSplashView({
         }
       }}
     >
-      {/* Top-right 5s countdown pill */}
-      <div className="ss-countdown" aria-live="off">
-        <svg className="ss-countdown-ring" viewBox="0 0 16 16" aria-hidden="true">
-          <circle className="ss-countdown-track" cx="8" cy="8" r="6" />
-          <circle className="ss-countdown-progress" cx="8" cy="8" r="6" />
-        </svg>
-        <span className="ss-countdown-num">{formatSeconds(remainingSeconds)}</span>
-      </div>
-
-      {/* Original Orahako Bad Apple BootSplash artwork */}
+      {/* Fallback Orahako BootSplash artwork while video decodes its first frame */}
       <div className="ss-content" aria-hidden="true">
         <div className="ss-stage">
           <div className="ss-artwork">
@@ -275,13 +268,53 @@ function ShakeSplashView({
         </div>
       </div>
 
+      {/* Bundled 5-second background animation video */}
+      {showVideo && videoUrl ? (
+        <div
+          className={videoReady ? "ss-video-layer ss-video-layer-ready" : "ss-video-layer"}
+          aria-hidden="true"
+        >
+          <video
+            ref={videoRef}
+            className="ss-bg-video"
+            src={videoUrl}
+            autoPlay
+            muted
+            playsInline
+            preload="auto"
+            disablePictureInPicture
+            onLoadedData={() => setVideoReady(true)}
+            onPlaying={() => setVideoReady(true)}
+            onCanPlay={() => {
+              const video = videoRef.current
+              if (video && video.paused) {
+                void video.play().catch(() => {})
+              }
+            }}
+            onError={() => {
+              setVideoFailed(true)
+              setVideoReady(false)
+            }}
+          />
+          <div className="ss-video-scrim" />
+        </div>
+      ) : null}
+
+      {/* Top-right 5s countdown pill */}
+      <div className="ss-countdown" aria-live="off">
+        <svg className="ss-countdown-ring" viewBox="0 0 16 16" aria-hidden="true">
+          <circle className="ss-countdown-track" cx="8" cy="8" r="6" />
+          <circle className="ss-countdown-progress" cx="8" cy="8" r="6" />
+        </svg>
+        <span className="ss-countdown-num">{formatSeconds(remainingSeconds)}</span>
+      </div>
+
       {/* Classic shake-to-jump animated prompt (pure CSS + inline SVG) */}
       <div className="ss-prompt-dock" aria-hidden="true">
         <div className="ss-emblem">
           <span className="ss-ripple" />
           <span className="ss-ripple ss-ripple-delay" />
           <svg className="ss-shake-svg" viewBox="0 0 48 48" fill="none">
-            {/* Left radiating motion arcs */}
             <g className="ss-wave-left">
               <path
                 d="M12.5 17.5C10.2 20.4 10.2 27.6 12.5 30.5"
@@ -298,7 +331,6 @@ function ShakeSplashView({
               />
             </g>
 
-            {/* Right radiating motion arcs */}
             <g className="ss-wave-right">
               <path
                 d="M35.5 17.5C37.8 20.4 37.8 27.6 35.5 30.5"
@@ -315,7 +347,6 @@ function ShakeSplashView({
               />
             </g>
 
-            {/* Animated rocking smartphone icon */}
             <g className="ss-phone-group">
               <rect
                 x="16.5"
@@ -357,6 +388,7 @@ function ShakeSplashView({
 export interface RegisterShakeSplashContext {
   readonly slots: PluginSlotService
   readonly router: PluginRouterService
+  readonly assets: PluginAssetService
   readonly motion?: PluginMotionService
   readonly haptics?: PluginHapticsService
   readonly appearance?: PluginAppearanceService
@@ -366,20 +398,14 @@ export function registerShakeSplash(ctx: RegisterShakeSplashContext): () => void
   // Plugin-activation scoped flag: plays once on startup (or when freshly
   // enabled), never re-triggers on route navigation or shell re-renders.
   let consumed = false
-  let resolvedDurationMs: number | null = null
 
-  const getDuration = () => {
-    if (resolvedDurationMs === null) {
-      resolvedDurationMs = computeSplashDurationMs()
-    }
-    return resolvedDurationMs
-  }
+  const videoAsset = createVideoAssetController(ctx.assets.url(SPLASH_VIDEO_ASSET_PATH))
 
   const performHaptic = (effect: HapticEffect) => {
     ctx.haptics?.perform(effect)
   }
 
-  return ctx.slots.inject("shell.gate", () =>
+  const disposeSlot = ctx.slots.inject("shell.gate", () =>
     ctx.slots.register(
       {
         id: "shake-splash-gate",
@@ -387,10 +413,14 @@ export function registerShakeSplash(ctx: RegisterShakeSplashContext): () => void
         order: -100,
         dictionary: splashDictionary,
         inject: () => ({
+          hooks: {
+            videoUrl: videoAsset.url,
+          },
           getAppearance: () => ctx.appearance?.state.getSnapshot(),
         }),
       },
       function ShakeSplashGate(props): ReactNode {
+        const videoUrl = props.useVideoUrl()
         const [active, setActive] = useState(() => !consumed)
         const handleDone = useCallback(() => {
           consumed = true
@@ -402,7 +432,8 @@ export function registerShakeSplash(ctx: RegisterShakeSplashContext): () => void
             {props.children}
             {active ? (
               <ShakeSplashView
-                durationMs={getDuration()}
+                durationMs={SPLASH_DURATION_MS}
+                videoUrl={videoUrl}
                 colorMode={resolveColorMode(props.getAppearance())}
                 motion={ctx.motion}
                 router={ctx.router}
@@ -420,4 +451,9 @@ export function registerShakeSplash(ctx: RegisterShakeSplashContext): () => void
       }
     )
   )
+
+  return () => {
+    disposeSlot()
+    videoAsset.dispose()
+  }
 }
